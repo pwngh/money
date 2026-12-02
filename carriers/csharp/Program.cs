@@ -23,7 +23,12 @@ var declared = new Dictionary<string, int>
 };
 
 var path = args.Length > 0 ? args[0] : "out/money.vectors.json";
-var familiesPath = args.Length > 1 ? args[1] : path.Replace("vectors.json", "families.json");
+var name = Path.GetFileName(path);
+var familiesPath = args.Length > 1
+  ? args[1]
+  : Path.Combine(Path.GetDirectoryName(path) ?? "", name.EndsWith("vectors.json")
+    ? name[..^"vectors.json".Length] + "families.json"
+    : name);
 using var doc = JsonDocument.Parse(File.ReadAllText(path));
 var families = JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(familiesPath))
   ?? throw new InvalidDataException($"{familiesPath} is not a family map");
@@ -37,6 +42,11 @@ foreach (var (family, version) in declared)
     failures.Add($"family {family} is not in {familiesPath}");
   else if (want != version)
     failures.Add($"family {family} is version {want} in the vectors, {version} here");
+}
+if (failures.Count > 0)
+{
+  foreach (var failure in failures) Console.WriteLine(failure);
+  return failures.Count;
 }
 
 string S(JsonElement v, int i) =>

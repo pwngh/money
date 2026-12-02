@@ -22,7 +22,8 @@ sync:
 prove-sql:
 	npm run emit -- out
 	psql -v ON_ERROR_STOP=1 -f out/money.sql
-	psql -v ON_ERROR_STOP=1 -v vectors="$$(cat out/money.vectors.json)" -f db/prove.sql
+	psql -v ON_ERROR_STOP=1 -v vectors="$$(cat out/money.vectors.json)" \
+		-v families="$$(cat out/money.families.json)" -f db/prove.sql
 
 install-mysql:
 	npm run emit -- out

@@ -48,7 +48,8 @@ No application required. `npm run emit -- out/` projects the DDL to
 mysql CLI). The Postgres file also installs a vectors table and a `money.prove()`
 function, so a DBA can load the vectors and assert conformance entirely inside
 psql — `make prove-sql` in this repo is that flow end to end. `money.prove()`
-names each unsupported family in a notice.
+names each unsupported family in a notice, and `money.check_families` refuses
+a family map whose versions differ from the ones the database implements.
 
 ## What failure means
 

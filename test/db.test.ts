@@ -54,8 +54,8 @@ test('unsupported names every family the database does not run, with counts', ()
     ...counts,
     meter: 1,
   });
-  for (const family of Object.keys(DB_FAMILIES)) {
-    assert.equal(families[family as keyof typeof families], 1);
+  for (const [family, version] of Object.entries(DB_FAMILIES)) {
+    assert.equal(families[family as keyof typeof families], version);
   }
 });
 

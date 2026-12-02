@@ -226,6 +226,25 @@ begin
 end
 $fn$;
 
+-- Raises unless the vectors' family map lists div, muldiv, and bps at the
+-- versions this carrier implements. db/prove.sql calls it before money.prove().
+create or replace function money.check_families(families jsonb)
+returns void
+language plpgsql immutable
+as $fn$
+declare
+  declared jsonb := '${JSON.stringify(DB_FAMILIES)}';
+  family text;
+begin
+  for family in select jsonb_object_keys(declared) loop
+    if families->family is distinct from declared->family then
+      raise exception 'money: family % is version % in the vectors, % here',
+        family, coalesce(families->>family, 'absent'), declared->>family;
+    end if;
+  end loop;
+end
+$fn$;
+
 -- The assertion psql runs: raises unless vectors are loaded and every one passes,
 -- so \`psql -c 'select money.prove()'\` is a red/green exit code. Families other
 -- than div, muldiv, and bps are named in a notice as unsupported, not run.
@@ -239,11 +258,6 @@ declare
   loaded integer;
   skipped text;
 begin
-  select count(*) into loaded
-    from money.vectors where v->>0 in ('div', 'muldiv', 'bps');
-  if loaded = 0 then
-    raise exception 'money.prove: no vectors loaded';
-  end if;
   for skipped in
     select v->>0 || ' (' || count(*) || ' vectors)' from money.vectors
       where v->>0 not in ('div', 'muldiv', 'bps')
@@ -251,6 +265,11 @@ begin
   loop
     raise notice 'money.prove: unsupported family %', skipped;
   end loop;
+  select count(*) into loaded
+    from money.vectors where v->>0 in ('div', 'muldiv', 'bps');
+  if loaded = 0 then
+    raise exception 'money.prove: no vectors loaded';
+  end if;
   for failure in select money.conformance() loop
     raise warning '%', failure;
     failures := failures + 1;
@@ -439,13 +458,13 @@ const mysql: Engine = {
 export function unsupported(
   vectors: readonly Vector[],
 ): Record<string, number> {
-  const counts: Record<string, number> = {};
+  const counts = new Map<string, number>();
   for (const v of vectors) {
     const family = String(v[0]);
     if (!Object.hasOwn(DB_FAMILIES, family))
-      counts[family] = (counts[family] ?? 0) + 1;
+      counts.set(family, (counts.get(family) ?? 0) + 1);
   }
-  return counts;
+  return Object.fromEntries(counts);
 }
 
 // Runs the div, muldiv, and bps vector families against a live engine and returns
