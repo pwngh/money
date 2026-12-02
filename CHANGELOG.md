@@ -8,6 +8,9 @@
 - A carrier declares the families it implements: an undeclared family is reported as unsupported and not run, and a declared family at another version fails.
 - `DB_FAMILIES` declares the database carrier's families, and `unsupported(vectors)` returns the other families with their vector counts.
 - `provePostgres` and `proveMysql` take an optional `families` and fail on a version mismatch before querying the engine.
+- `meter(quantity, price, per, mode)` prices `quantity` units at `price` minor units per `per` units, rounded once.
+- `meterTotal(per)`, `meterAdd` and `meterRead` keep an exact metered total and round only when read; `meterAdd` throws once the total leaves i64 range.
+- The `meter` and `metersum` vector families cover refunds, all five rounding modes, 128-bit products and overflow traps.
 
 ### Changed
 

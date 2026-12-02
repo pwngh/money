@@ -7,8 +7,8 @@ inside the signed 64-bit range that Postgres `BIGINT` and C# `long` share. The
 arithmetic is exact, and every language on the wire agrees on the edges.
 
 It covers ISO 4217 exponents, strict parsing, locale-free formatting, five rounding
-modes, exact allocation, currency conversion, a canonical wire codec, and a checked
-WebAssembly fold for the hot summation path.
+modes, exact allocation, currency conversion, metering at sub-cent prices, a
+canonical wire codec, and a checked WebAssembly fold for the hot summation path.
 
 ## Usage
 
@@ -30,7 +30,7 @@ runtime dependencies, no binary in the tree.
 ## Documentation
 
 Guides in [docs/](docs/README.md): getting started, vendoring, the fold, the
-database carrier, and porting to other languages.
+database carrier, porting to other languages, and metering.
 
 ## License
 

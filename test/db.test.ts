@@ -50,9 +50,9 @@ test('unsupported names every family the database does not run, with counts', ()
     if (!(v[0] in DB_FAMILIES)) counts[v[0]] = (counts[v[0]] ?? 0) + 1;
   }
   assert.deepEqual(unsupported(vectors), counts);
-  assert.deepEqual(unsupported([...vectors, ['meter', '1']]), {
+  assert.deepEqual(unsupported([...vectors, ['future', '1']]), {
     ...counts,
-    meter: 1,
+    future: 1,
   });
   for (const [family, version] of Object.entries(DB_FAMILIES)) {
     assert.equal(families[family as keyof typeof families], version);

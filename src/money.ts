@@ -203,6 +203,67 @@ export function convert(
   );
 }
 
+function checkMeter(quantity: bigint, price: bigint, per: bigint): void {
+  checkI64(quantity);
+  checkI64(price);
+  if (checkI64(per) <= 0n) throw new TypeError('meter: non-positive per');
+}
+
+/**
+ * Metered cost: `quantity` units at `price` minor units per `per` units, rounded once
+ * by `mode`. 80 cents per million tokens is price 80n, per 1_000_000n. Quantity, price,
+ * and per are i64 (a refund is a negative quantity; per must be positive); the product
+ * runs to 128 bits, and only the rounded result is range-checked.
+ */
+export function meter(
+  quantity: bigint,
+  price: bigint,
+  per: bigint,
+  mode: Rounding,
+): bigint {
+  checkMeter(quantity, price, per);
+  return divRound(quantity * price, per, mode);
+}
+
+/**
+ * A metered total: the exact sum of quantity × price over every line at one `per`.
+ * Nothing rounds until `meterRead`, so many sub-unit lines add up to what they cost
+ * instead of rounding each line away.
+ */
+export interface MeterTotal {
+  readonly per: bigint;
+  readonly sum: bigint;
+}
+
+/** An empty metered total at a fixed `per`. A non-positive or out-of-range per throws. */
+export function meterTotal(per: bigint): MeterTotal {
+  checkMeter(0n, 0n, per);
+  return { per, sum: 0n };
+}
+
+/**
+ * Adds one line to a metered total. The running total is checked at every line, as
+ * in the fold: once its exact value (sum / per) leaves i64 range, this throws even if
+ * a later line would bring it back. The sum stays inside 128 bits.
+ */
+export function meterAdd(
+  total: MeterTotal,
+  quantity: bigint,
+  price: bigint,
+): MeterTotal {
+  checkMeter(quantity, price, total.per);
+  const sum = total.sum + quantity * price;
+  if (sum < I64_MIN * total.per || sum > I64_MAX * total.per) {
+    throw new RangeError('i64 overflow');
+  }
+  return { per: total.per, sum };
+}
+
+/** Reads a metered total in minor units, rounded once by `mode`. */
+export function meterRead(total: MeterTotal, mode: Rounding): bigint {
+  return divRound(total.sum, total.per, mode);
+}
+
 const WIRE = /^([A-Z]{3,12}):(0|-?[1-9][0-9]*)$/;
 
 /**
@@ -348,7 +409,15 @@ export type Vector =
   | readonly ['enc', string, string, string | 'throws']
   | readonly ['dec', string, string | null]
   | readonly ['alloc', string, readonly string[], readonly string[] | 'throws']
-  | readonly ['bps', string, readonly number[], readonly string[], string];
+  | readonly ['bps', string, readonly number[], readonly string[], string]
+  | readonly ['meter', string, string, string, Rounding, string | 'throws']
+  | readonly [
+      'metersum',
+      string,
+      readonly (readonly [string, string])[],
+      Rounding,
+      string | 'throws',
+    ];
 
 /**
  * The vector families, by version. A family is the first slot of a vector. A carrier
@@ -371,6 +440,8 @@ export const families: Readonly<Record<Vector[0], number>> = {
   dec: 1,
   alloc: 1,
   bps: 1,
+  meter: 1,
+  metersum: 1,
 };
 
 export const vectors: readonly Vector[] = [
@@ -567,6 +638,441 @@ export const vectors: readonly Vector[] = [
   ['bps', '100', [2500, 2500], ['25', '25'], '50'],
   ['bps', '-101', [5000, 5000], ['-50', '-50'], '-1'],
   ['bps', '99', [], [], '99'],
+
+  ['meter', '1234', '80', '1000000', 'halfEven', '0'],
+  ['meter', '1234', '80', '1000000', 'ceil', '1'],
+  ['meter', '1234567', '80', '1000000', 'floor', '98'],
+  ['meter', '1234567', '80', '1000000', 'ceil', '99'],
+  ['meter', '1234567', '80', '1000000', 'trunc', '98'],
+  ['meter', '1234567', '80', '1000000', 'halfEven', '99'],
+  ['meter', '1234567', '80', '1000000', 'halfUp', '99'],
+  ['meter', '-1234567', '80', '1000000', 'floor', '-99'],
+  ['meter', '-1234567', '80', '1000000', 'ceil', '-98'],
+  ['meter', '-1234567', '80', '1000000', 'trunc', '-98'],
+  ['meter', '-1234567', '80', '1000000', 'halfEven', '-99'],
+  ['meter', '-1234567', '80', '1000000', 'halfUp', '-99'],
+  ['meter', '1234567', '-80', '1000000', 'floor', '-99'],
+  ['meter', '1234567', '-80', '1000000', 'ceil', '-98'],
+  ['meter', '1234567', '-80', '1000000', 'trunc', '-98'],
+  ['meter', '1234567', '-80', '1000000', 'halfEven', '-99'],
+  ['meter', '1234567', '-80', '1000000', 'halfUp', '-99'],
+  ['meter', '25', '1', '10', 'halfEven', '2'],
+  ['meter', '25', '1', '10', 'halfUp', '3'],
+  ['meter', '35', '1', '10', 'halfEven', '4'],
+  ['meter', '-25', '1', '10', 'halfEven', '-2'],
+  ['meter', '-25', '1', '10', 'halfUp', '-3'],
+  ['meter', '0', '80', '1000000', 'ceil', '0'],
+  ['meter', '9223372036854775807', '80', '1000000', 'floor', '737869762948382'],
+  ['meter', '9223372036854775807', '80', '1000000', 'ceil', '737869762948383'],
+  ['meter', '9223372036854775807', '80', '1000000', 'trunc', '737869762948382'],
+  [
+    'meter',
+    '9223372036854775807',
+    '80',
+    '1000000',
+    'halfEven',
+    '737869762948382',
+  ],
+  [
+    'meter',
+    '9223372036854775807',
+    '80',
+    '1000000',
+    'halfUp',
+    '737869762948382',
+  ],
+  [
+    'meter',
+    '2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'floor',
+    '2305843009213693952',
+  ],
+  [
+    'meter',
+    '2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'ceil',
+    '2305843009213693953',
+  ],
+  [
+    'meter',
+    '2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'trunc',
+    '2305843009213693952',
+  ],
+  [
+    'meter',
+    '2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'halfEven',
+    '2305843009213693952',
+  ],
+  [
+    'meter',
+    '2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'halfUp',
+    '2305843009213693953',
+  ],
+  [
+    'meter',
+    '-2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'floor',
+    '-2305843009213693953',
+  ],
+  [
+    'meter',
+    '-2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'ceil',
+    '-2305843009213693952',
+  ],
+  [
+    'meter',
+    '-2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'trunc',
+    '-2305843009213693952',
+  ],
+  [
+    'meter',
+    '-2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'halfEven',
+    '-2305843009213693952',
+  ],
+  [
+    'meter',
+    '-2305843009213693952',
+    '4611686018427387905',
+    '4611686018427387904',
+    'halfUp',
+    '-2305843009213693953',
+  ],
+  [
+    'meter',
+    '9223372036854775807',
+    '9223372036854775807',
+    '9223372036854775807',
+    'floor',
+    '9223372036854775807',
+  ],
+  ['meter', '9223372036854775807', '2', '2', 'trunc', '9223372036854775807'],
+  [
+    'meter',
+    '-9223372036854775808',
+    '9223372036854775807',
+    '9223372036854775807',
+    'ceil',
+    '-9223372036854775808',
+  ],
+  ['meter', '-9223372036854775808', '1', '1', 'floor', '-9223372036854775808'],
+  ['meter', '-9223372036854775808', '-1', '1', 'floor', 'throws'],
+  [
+    'meter',
+    '-9223372036854775808',
+    '-9223372036854775808',
+    '9223372036854775807',
+    'floor',
+    'throws',
+  ],
+  ['meter', '9223372036854775808', '1', '1', 'floor', 'throws'],
+  ['meter', '1', '9223372036854775808', '1', 'floor', 'throws'],
+  ['meter', '1', '1', '9223372036854775808', 'floor', 'throws'],
+  ['meter', '1', '1', '0', 'floor', 'throws'],
+  ['meter', '1', '1', '-1', 'floor', 'throws'],
+  ['metersum', '1000000', [], 'halfEven', '0'],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['6250', '80'],
+      ['6250', '80'],
+    ],
+    'halfEven',
+    '1',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['1234567', '80'],
+      ['-1234567', '80'],
+    ],
+    'ceil',
+    '0',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['1000000', '80'],
+      ['1000000', '15'],
+    ],
+    'trunc',
+    '95',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['1234', '80'],
+      ['5678', '80'],
+      ['-100', '80'],
+    ],
+    'floor',
+    '0',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['1234', '80'],
+      ['5678', '80'],
+      ['-100', '80'],
+    ],
+    'ceil',
+    '1',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['1234', '80'],
+      ['5678', '80'],
+      ['-100', '80'],
+    ],
+    'trunc',
+    '0',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['1234', '80'],
+      ['5678', '80'],
+      ['-100', '80'],
+    ],
+    'halfEven',
+    '1',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['1234', '80'],
+      ['5678', '80'],
+      ['-100', '80'],
+    ],
+    'halfUp',
+    '1',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['-1234', '80'],
+      ['-5678', '80'],
+      ['100', '80'],
+    ],
+    'floor',
+    '-1',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['-1234', '80'],
+      ['-5678', '80'],
+      ['100', '80'],
+    ],
+    'ceil',
+    '0',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['-1234', '80'],
+      ['-5678', '80'],
+      ['100', '80'],
+    ],
+    'trunc',
+    '0',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['-1234', '80'],
+      ['-5678', '80'],
+      ['100', '80'],
+    ],
+    'halfEven',
+    '-1',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['-1234', '80'],
+      ['-5678', '80'],
+      ['100', '80'],
+    ],
+    'halfUp',
+    '-1',
+  ],
+  [
+    'metersum',
+    '10',
+    [
+      ['15', '1'],
+      ['10', '1'],
+    ],
+    'halfEven',
+    '2',
+  ],
+  [
+    'metersum',
+    '10',
+    [
+      ['15', '1'],
+      ['10', '1'],
+    ],
+    'halfUp',
+    '3',
+  ],
+  [
+    'metersum',
+    '1',
+    [
+      ['9223372036854775807', '1'],
+      ['0', '1'],
+    ],
+    'floor',
+    '9223372036854775807',
+  ],
+  [
+    'metersum',
+    '1',
+    [
+      ['9223372036854775807', '1'],
+      ['1', '1'],
+    ],
+    'floor',
+    'throws',
+  ],
+  [
+    'metersum',
+    '1',
+    [
+      ['-9223372036854775808', '1'],
+      ['-1', '1'],
+    ],
+    'floor',
+    'throws',
+  ],
+  [
+    'metersum',
+    '1',
+    [
+      ['9223372036854775807', '1'],
+      ['1', '1'],
+      ['-2', '1'],
+    ],
+    'floor',
+    'throws',
+  ],
+  [
+    'metersum',
+    '1',
+    [
+      ['-2', '1'],
+      ['1', '1'],
+      ['9223372036854775807', '1'],
+    ],
+    'floor',
+    '9223372036854775806',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['9223372036854775807', '1000000'],
+      ['1', '1'],
+    ],
+    'floor',
+    'throws',
+  ],
+  [
+    'metersum',
+    '1000000',
+    [
+      ['-1', '1'],
+      ['9223372036854775807', '1000000'],
+      ['1', '1'],
+    ],
+    'floor',
+    '9223372036854775807',
+  ],
+  [
+    'metersum',
+    '9223372036854775807',
+    [['-9223372036854775808', '9223372036854775807']],
+    'floor',
+    '-9223372036854775808',
+  ],
+  [
+    'metersum',
+    '9223372036854775807',
+    [['-9223372036854775808', '-9223372036854775808']],
+    'floor',
+    'throws',
+  ],
+  [
+    'metersum',
+    '9223372036854775807',
+    [
+      ['-9223372036854775808', '-9223372036854775808'],
+      ['-9223372036854775808', '9223372036854775807'],
+    ],
+    'floor',
+    'throws',
+  ],
+  [
+    'metersum',
+    '9223372036854775807',
+    [
+      ['-9223372036854775808', '9223372036854775807'],
+      ['-9223372036854775808', '-9223372036854775808'],
+    ],
+    'floor',
+    '1',
+  ],
+  [
+    'metersum',
+    '9223372036854775807',
+    [
+      ['-9223372036854775808', '9223372036854775807'],
+      ['-9223372036854775808', '-9223372036854775808'],
+    ],
+    'ceil',
+    '2',
+  ],
+  ['metersum', '0', [], 'floor', 'throws'],
+  ['metersum', '1', [['9223372036854775808', '1']], 'floor', 'throws'],
 ];
 
 function throws(run: () => unknown): boolean {
@@ -653,6 +1159,26 @@ export function selfTest(): string[] {
           fail(v, got);
         else if (sum !== BigInt(v[1])) fail(v, `sum ${sum}`);
       }
+    } else if (v[0] === 'meter' || v[0] === 'metersum') {
+      const run =
+        v[0] === 'meter'
+          ? () => meter(BigInt(v[1]), BigInt(v[2]), BigInt(v[3]), v[4])
+          : () =>
+              meterRead(
+                v[2].reduce(
+                  (total, [q, p]) => meterAdd(total, BigInt(q), BigInt(p)),
+                  meterTotal(BigInt(v[1])),
+                ),
+                v[3],
+              );
+      const want = v[0] === 'meter' ? v[5] : v[4];
+      if (want === 'throws') {
+        if (!throws(run)) fail(v, 'no throw');
+      } else if (throws(run)) {
+        fail(v, 'throw');
+      } else if (run() !== BigInt(want)) {
+        fail(v, run());
+      }
     } else if (v[0] === 'div' || v[0] === 'muldiv') {
       const run =
         v[0] === 'div'
@@ -728,6 +1254,19 @@ export function prove(): string[] {
     const split = splitBps(small, [1234, 4321]);
     if (split.shares[0] + split.shares[1] + split.remainder !== small) {
       failures.push(`splitBps ${small}`);
+    }
+    const price = next() >> 44n;
+    const per = 1n + (next() & 0xfffffn);
+    const quantities = [next() >> 24n, next() >> 24n, next() >> 24n];
+    const metered = quantities.reduce(
+      (total, quantity) => meterAdd(total, quantity, price),
+      meterTotal(per),
+    );
+    const summed = quantities.reduce((sum, quantity) => sum + quantity, 0n);
+    for (const mode of modes) {
+      if (meterRead(metered, mode) !== meter(summed, price, per, mode)) {
+        failures.push(`meter ${quantities} at ${price}/${per} ${mode}`);
+      }
     }
     const num = next() >> 8n;
     const den = (next() >> 40n) | 1n;
