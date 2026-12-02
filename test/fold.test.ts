@@ -11,10 +11,23 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFold, moduleBytes, selfTest, vectors } from '@pwngh/money/fold';
+import {
+  createFold,
+  families,
+  moduleBytes,
+  selfTest,
+  vectors,
+} from '@pwngh/money/fold';
 
 test(`fold conformance: ${vectors.length} vectors + cross-check`, () => {
   assert.deepEqual(selfTest(), []);
+});
+
+test('every fold vector is in a versioned family', () => {
+  assert.deepEqual(
+    [...new Set(vectors.map((v) => v[0]))].sort(),
+    Object.keys(families).sort(),
+  );
 });
 
 test('module assembly is deterministic and 125 bytes, as documented', () => {

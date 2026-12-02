@@ -28,12 +28,20 @@
  *
  * Only the div, muldiv, and bps vector families run here — divRound and splitBps
  * are the reconciliation semantics a database re-derives; parsing and the wire
- * codec stay application-side. Results cross the wire as strings so no driver's
- * number handling can corrupt an i64.
+ * codec stay application-side. `DB_FAMILIES` declares them, and `unsupported`
+ * names the rest. Results cross the wire as strings so no driver's number
+ * handling can corrupt an i64.
  */
 
 /** Bumped on any breaking change to the DDL below; prove* fails on a mismatch. */
 export const DB_VERSION = 1;
+
+/** The vector families this carrier implements, by version (see `families`). */
+export const DB_FAMILIES: Readonly<Record<string, number>> = {
+  div: 1,
+  muldiv: 1,
+  bps: 1,
+};
 
 /** The minimal slice of a database driver this file needs. Rows come back as objects. */
 export interface SqlRunner {
@@ -219,7 +227,8 @@ end
 $fn$;
 
 -- The assertion psql runs: raises unless vectors are loaded and every one passes,
--- so \`psql -c 'select money.prove()'\` is a red/green exit code.
+-- so \`psql -c 'select money.prove()'\` is a red/green exit code. Families other
+-- than div, muldiv, and bps are named in a notice as unsupported, not run.
 create or replace function money.prove()
 returns void
 language plpgsql
@@ -228,12 +237,20 @@ declare
   failure text;
   failures integer := 0;
   loaded integer;
+  skipped text;
 begin
   select count(*) into loaded
     from money.vectors where v->>0 in ('div', 'muldiv', 'bps');
   if loaded = 0 then
     raise exception 'money.prove: no vectors loaded';
   end if;
+  for skipped in
+    select v->>0 || ' (' || count(*) || ' vectors)' from money.vectors
+      where v->>0 not in ('div', 'muldiv', 'bps')
+      group by v->>0 order by v->>0
+  loop
+    raise notice 'money.prove: unsupported family %', skipped;
+  end loop;
   for failure in select money.conformance() loop
     raise warning '%', failure;
     failures := failures + 1;
@@ -415,15 +432,43 @@ const mysql: Engine = {
   },
 };
 
+/**
+ * The families in `vectors` this carrier does not implement, with their vector
+ * counts. prove* does not run them; this is where they are reported.
+ */
+export function unsupported(
+  vectors: readonly Vector[],
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const v of vectors) {
+    const family = String(v[0]);
+    if (!Object.hasOwn(DB_FAMILIES, family))
+      counts[family] = (counts[family] ?? 0) + 1;
+  }
+  return counts;
+}
+
 // Runs the div, muldiv, and bps vector families against a live engine and returns
 // the failures. muldiv products are computed here in bigint (exactly) so the
 // database's div_round sees the same oversized intermediate the vectors pin.
+// Given the vectors' `families`, a declared family at another version fails
+// before the engine is asked anything.
 async function prove(
   db: SqlRunner,
   engine: Engine,
   vectors: readonly Vector[],
+  families?: Readonly<Record<string, number>>,
 ): Promise<string[]> {
   const failures: string[] = [];
+  if (families !== undefined) {
+    for (const [family, version] of Object.entries(DB_FAMILIES)) {
+      if (families[family] !== version)
+        failures.push(
+          `family ${family} is version ${families[family]} in the vectors, ${version} here`,
+        );
+    }
+    if (failures.length > 0) return failures;
+  }
   const version = await engine
     .version(db)
     .catch((error: unknown) => `unreadable: ${error}`);
@@ -485,22 +530,26 @@ async function prove(
 
 /**
  * Proves a live Postgres implements the semantics: returns failures, empty when
- * conformant. Assert empty at boot.
+ * conformant. Pass `families` from the main entry to check versions too. Assert
+ * empty at boot.
  */
 export function provePostgres(
   db: SqlRunner,
   vectors: readonly Vector[],
+  families?: Readonly<Record<string, number>>,
 ): Promise<string[]> {
-  return prove(db, postgres, vectors);
+  return prove(db, postgres, vectors, families);
 }
 
 /**
  * Proves a live MySQL implements the semantics: returns failures, empty when
- * conformant. Assert empty at boot.
+ * conformant. Pass `families` from the main entry to check versions too. Assert
+ * empty at boot.
  */
 export function proveMysql(
   db: SqlRunner,
   vectors: readonly Vector[],
+  families?: Readonly<Record<string, number>>,
 ): Promise<string[]> {
-  return prove(db, mysql, vectors);
+  return prove(db, mysql, vectors, families);
 }

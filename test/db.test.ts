@@ -12,13 +12,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DB_FAMILIES,
   DB_VERSION,
   moneyMysql,
   moneySql,
   proveMysql,
   provePostgres,
+  unsupported,
 } from '@pwngh/money/db';
-import { vectors } from '@pwngh/money';
+import { families, vectors } from '@pwngh/money';
 
 test('db carrier ships both dialects and a version stamp', () => {
   assert.ok(
@@ -39,5 +41,30 @@ test('prove* fails loudly against a database with no install', async () => {
     const failures = await prove(dead, vectors);
     assert.equal(failures.length, 1);
     assert.match(failures[0] ?? '', /meta version unreadable/);
+  }
+});
+
+test('unsupported names every family the database does not run, with counts', () => {
+  const counts: Record<string, number> = {};
+  for (const v of vectors) {
+    if (!(v[0] in DB_FAMILIES)) counts[v[0]] = (counts[v[0]] ?? 0) + 1;
+  }
+  assert.deepEqual(unsupported(vectors), counts);
+  assert.deepEqual(unsupported([...vectors, ['meter', '1']]), {
+    ...counts,
+    meter: 1,
+  });
+  for (const family of Object.keys(DB_FAMILIES)) {
+    assert.equal(families[family as keyof typeof families], 1);
+  }
+});
+
+test('prove* fails on a family version mismatch before asking the engine', async () => {
+  const dead = { run: () => Promise.reject(new Error('not asked')) };
+  for (const prove of [provePostgres, proveMysql]) {
+    const failures = await prove(dead, vectors, { ...families, div: 2 });
+    assert.deepEqual(failures, [
+      'family div is version 2 in the vectors, 1 here',
+    ]);
   }
 });

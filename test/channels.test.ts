@@ -58,7 +58,10 @@ test('the dist channel carries the same semantics as the source', async () => {
     import('../src/db.ts'),
   ]);
   assert.deepEqual(distMoney.vectors, srcMoney.vectors);
+  assert.deepEqual(distMoney.families, srcMoney.families);
   assert.deepEqual(distFold.vectors, srcFold.vectors);
+  assert.deepEqual(distFold.families, srcFold.families);
+  assert.deepEqual(distDb.DB_FAMILIES, srcDb.DB_FAMILIES);
   assert.deepEqual(distFold.moduleBytes(), srcFold.moduleBytes());
   assert.equal(distDb.moneySql, srcDb.moneySql);
   assert.deepEqual(distDb.moneyMysql, srcDb.moneyMysql);
@@ -66,8 +69,12 @@ test('the dist channel carries the same semantics as the source', async () => {
 });
 
 test('every emitted projection is byte-faithful to its source constant', async () => {
-  const { vectors } = await import('../src/money.ts');
-  const { moduleBytes, vectors: foldVectors } = await import('../src/fold.ts');
+  const { families, vectors } = await import('../src/money.ts');
+  const {
+    families: foldFamilies,
+    moduleBytes,
+    vectors: foldVectors,
+  } = await import('../src/fold.ts');
   const { moneyMysql, moneySql } = await import('../src/db.ts');
   const out = mkdtempSync(join(tmpdir(), 'money-emit-'));
   try {
@@ -79,6 +86,14 @@ test('every emitted projection is byte-faithful to its source constant', async (
     assert.deepEqual(
       JSON.parse(readFileSync(join(out, 'fold.vectors.json'), 'utf8')),
       foldVectors,
+    );
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(out, 'money.families.json'), 'utf8')),
+      families,
+    );
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(out, 'fold.families.json'), 'utf8')),
+      foldFamilies,
     );
     assert.deepEqual(
       new Uint8Array(readFileSync(join(out, 'fold.wasm'))),
