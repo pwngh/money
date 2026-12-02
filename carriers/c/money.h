@@ -76,7 +76,8 @@ money_status money_convert(const char *from, int64_t minor, const char *to,
                            int64_t *out);
 
 /* Splits minor across weights with no lost unit (largest remainders, ties to
- * the lower index). shares has room for n values. */
+ * the lower index). shares has room for n values and must not overlap
+ * weights. */
 money_status money_allocate(int64_t minor, const int64_t *weights, size_t n,
                             int64_t *shares);
 
@@ -96,9 +97,10 @@ money_status money_fold(const int64_t *values, size_t n, int64_t *out);
 int money_parse(const char *text, int exp, int64_t *out);
 
 /*
- * Formats minor units with 3-digit grouping. Writes at most cap bytes
- * including the terminator and returns the length the full text needs, like
- * snprintf.
+ * Formats minor units with 3-digit grouping; exp is nonnegative, and group
+ * and decimal are inserted as given. Writes at
+ * most cap bytes including the terminator and returns the length the full
+ * text needs, like snprintf.
  */
 size_t money_format(char *out, size_t cap, int64_t minor, int exp,
                     const char *group, const char *decimal);

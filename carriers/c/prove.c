@@ -240,7 +240,7 @@ static void print_json(const json *v) {
 
 static long failures;
 static long ran;
-static int seen[DECLARED_COUNT];
+static long ran_by_family[DECLARED_COUNT];
 
 static void fail(const json *v, const char *got) {
   print_json(v);
@@ -532,16 +532,19 @@ static void run(const json *v) {
 
 /* --- suites -------------------------------------------------------------- */
 
-/* The declared version of a family, 0 when undeclared; marks it seen. */
-static int declared_version(const char *family) {
+/* The index of a declared family, or DECLARED_COUNT when undeclared. */
+static size_t declared_index(const char *family) {
   size_t i;
   for (i = 0; i < DECLARED_COUNT; i += 1) {
-    if (strcmp(DECLARED[i].family, family) == 0) {
-      seen[i] = 1;
-      return DECLARED[i].version;
-    }
+    if (strcmp(DECLARED[i].family, family) == 0) return i;
   }
-  return 0;
+  return DECLARED_COUNT;
+}
+
+/* The declared version of a family, 0 when undeclared. */
+static int declared_version(const char *family) {
+  size_t i = declared_index(family);
+  return i == DECLARED_COUNT ? 0 : DECLARED[i].version;
 }
 
 /* Runs one suite (money or fold): checks versions, then the vectors. */
@@ -583,6 +586,7 @@ static int suite(const char *dir, const char *name) {
           skipped += 1;
         } else {
           ran += 1;
+          ran_by_family[declared_index(family)] += 1;
           run(v);
         }
       }
@@ -609,8 +613,8 @@ int main(int argc, char **argv) {
   int read = suite(dir, "money") + suite(dir, "fold");
   if (read != 2) return 1;
   for (i = 0; i < DECLARED_COUNT; i += 1) {
-    if (!seen[i]) {
-      printf("family %s is not in the family maps\n", DECLARED[i].family);
+    if (ran_by_family[i] == 0) {
+      printf("family %s ran no vectors\n", DECLARED[i].family);
       failures += 1;
     }
   }

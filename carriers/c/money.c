@@ -254,8 +254,8 @@ money_status money_convert(const char *from, int64_t minor, const char *to,
   d = from_i64(den);
   if (shift >= 0) {
     if (!mul_small(n, power_of_ten(shift), &n)) return MONEY_OVERFLOW;
-  } else if (!mul_small(d, power_of_ten(-shift), &d)) {
-    return MONEY_OVERFLOW;
+  } else {
+    d = mul64(den, (int64_t)power_of_ten(-shift));
   }
   return div_round(n, d, mode, out);
 }
@@ -316,13 +316,12 @@ money_status money_allocate(int64_t minor, const int64_t *weights, size_t n,
 
 money_status money_split_bps(int64_t minor, const int *bps, size_t n,
                              int64_t *shares, int64_t *remainder) {
-  long total = 0;
+  int total = 0;
   money_i128 used = make(0, 0);
   size_t i;
   for (i = 0; i < n; i += 1) {
-    if (bps[i] < 0) return MONEY_INVALID;
+    if (bps[i] < 0 || bps[i] > 10000 - total) return MONEY_INVALID;
     total += bps[i];
-    if (total > 10000) return MONEY_INVALID;
   }
   for (i = 0; i < n; i += 1) {
     money_i128 q;
