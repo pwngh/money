@@ -308,10 +308,8 @@ export function toScaled(a: Amount, scale: number): ScaledAmount {
  * so dropping the extra places is always a named rounding.
  */
 export function fromScaled(s: ScaledAmount, mode: Rounding): Amount {
-  return amount(
-    s.currency,
-    divRound(s.units, scaleFactor(s.currency, s.scale), mode),
-  );
+  const factor = scaleFactor(s.currency, s.scale);
+  return amount(s.currency, divRound(checkI64(s.units), factor, mode));
 }
 
 const WIRE = /^([A-Z]{3,12}):(0|-?[1-9][0-9]*)$/;
@@ -706,6 +704,7 @@ export const vectors: readonly Vector[] = [
   ['dec', 'USD:', null],
   ['dec', 'USD:1.5', null],
   ['dec', 'USD:9223372036854775808', null],
+  ['dec', 'USD:987200e-9', null],
 
   ['alloc', '100', ['1', '1', '1'], ['34', '33', '33']],
   ['alloc', '101', ['3', '1'], ['76', '25']],
@@ -1219,7 +1218,15 @@ export const vectors: readonly Vector[] = [
   ['fromscaled', 'USD', 9, '-5000000', 'halfEven', '0'],
   ['fromscaled', 'USD', 9, '-5000000', 'halfUp', '-1'],
   ['fromscaled', 'USD', 9, '12340000000', 'floor', '1234'],
-  ['fromscaled', 'USD', 2, '1234', 'halfEven', '1234'],
+  [
+    'fromscaled',
+    'USD',
+    2,
+    '-9223372036854775808',
+    'halfEven',
+    '-9223372036854775808',
+  ],
+  ['fromscaled', 'USD', 9, '9223372036854775808', 'floor', 'throws'],
   ['fromscaled', 'JPY', 3, '1500', 'halfEven', '2'],
   ['fromscaled', 'JPY', 3, '2500', 'halfEven', '2'],
   ['fromscaled', 'JPY', 3, '2500', 'halfUp', '3'],
@@ -1467,7 +1474,8 @@ export function prove(): string[] {
     const scale = 2 + (i % 17);
     const units = minor >> 4n;
     const text = encodeScaled(scaled('USD', scale, units));
-    if (encodeScaled(decodeScaled(text) ?? scaled('USD', 2, 0n)) !== text) {
+    const decoded = decodeScaled(text);
+    if (decoded === null || encodeScaled(decoded) !== text) {
       failures.push(`scaled wire ${text}`);
     }
     const narrow = minor >> BigInt(4 * (scale - 2));
