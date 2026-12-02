@@ -205,6 +205,9 @@ export function createFold(): Fold {
 /** Conformance vectors, JSON-safe. 'throws' marks folds that must trap. */
 export type Vector = readonly ['fold', readonly string[], string | 'throws'];
 
+/** The vector families, by version, under the main entry's `families` rules. */
+export const families: Readonly<Record<Vector[0], number>> = { fold: 1 };
+
 export const vectors: readonly Vector[] = [
   ['fold', [], '0'],
   ['fold', ['1', '2', '3'], '6'],

@@ -9,15 +9,45 @@
 // money.vectors.json (from `npm run emit`) and nothing else — it never reads the
 // TypeScript. The arithmetic lives in Runtime/Money.cs; this file only loads the
 // vectors, dispatches each to that surface, and exits with the failure count.
+// Families it does not declare are reported as unsupported and not run.
 
 using System.Numerics;
 using System.Text.Json;
 using static Pwngh.Money.Money;
 
+// The vector families this carrier implements, by version (money.families.json).
+var declared = new Dictionary<string, int>
+{
+  ["exp"] = 1, ["parse"] = 1, ["format"] = 1, ["add"] = 1, ["mul"] = 1, ["div"] = 1,
+  ["muldiv"] = 1, ["conv"] = 1, ["enc"] = 1, ["dec"] = 1, ["alloc"] = 1, ["bps"] = 1,
+};
+
 var path = args.Length > 0 ? args[0] : "out/money.vectors.json";
+var name = Path.GetFileName(path);
+var familiesPath = args.Length > 1
+  ? args[1]
+  : Path.Combine(Path.GetDirectoryName(path) ?? "", name.EndsWith("vectors.json")
+    ? name[..^"vectors.json".Length] + "families.json"
+    : name);
 using var doc = JsonDocument.Parse(File.ReadAllText(path));
+var families = JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(familiesPath))
+  ?? throw new InvalidDataException($"{familiesPath} is not a family map");
 var failures = new List<string>();
+var unsupported = new SortedDictionary<string, int>(StringComparer.Ordinal);
 var total = 0;
+
+foreach (var (family, version) in declared)
+{
+  if (!families.TryGetValue(family, out var want))
+    failures.Add($"family {family} is not in {familiesPath}");
+  else if (want != version)
+    failures.Add($"family {family} is version {want} in the vectors, {version} here");
+}
+if (failures.Count > 0)
+{
+  foreach (var failure in failures) Console.WriteLine(failure);
+  return failures.Count;
+}
 
 string S(JsonElement v, int i) =>
   v[i].GetString() ?? throw new InvalidDataException($"vector slot {i} not a string");
@@ -44,8 +74,13 @@ void Expect(JsonElement v, string want, Func<string> run)
 
 foreach (var v in doc.RootElement.EnumerateArray())
 {
-  total += 1;
   var kind = S(v, 0);
+  if (!declared.ContainsKey(kind))
+  {
+    unsupported[kind] = unsupported.GetValueOrDefault(kind) + 1;
+    continue;
+  }
+  total += 1;
   switch (kind)
   {
     case "exp":
@@ -144,5 +179,7 @@ foreach (var v in doc.RootElement.EnumerateArray())
 }
 
 foreach (var failure in failures) Console.WriteLine(failure);
+foreach (var (family, count) in unsupported)
+  Console.WriteLine($"unsupported family {family} ({count} vectors)");
 Console.WriteLine($"{total} vectors, {failures.Count} failures");
 return failures.Count;

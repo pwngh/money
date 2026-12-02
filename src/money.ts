@@ -350,6 +350,29 @@ export type Vector =
   | readonly ['alloc', string, readonly string[], readonly string[] | 'throws']
   | readonly ['bps', string, readonly number[], readonly string[], string];
 
+/**
+ * The vector families, by version. A family is the first slot of a vector. A carrier
+ * declares the families it implements and the version of each: a family it does not
+ * declare is reported as unsupported, neither run nor silently dropped, and a declared
+ * family at another version fails. A version rises when a family's tuple shape or
+ * meaning changes; new cases in the same shape leave it alone, so adding a family
+ * never breaks a carrier that predates it.
+ */
+export const families: Readonly<Record<Vector[0], number>> = {
+  exp: 1,
+  parse: 1,
+  format: 1,
+  add: 1,
+  mul: 1,
+  div: 1,
+  muldiv: 1,
+  conv: 1,
+  enc: 1,
+  dec: 1,
+  alloc: 1,
+  bps: 1,
+};
+
 export const vectors: readonly Vector[] = [
   ['exp', 'USD', 2],
   ['exp', 'CREDIT', 2],

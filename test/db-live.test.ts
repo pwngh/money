@@ -27,8 +27,9 @@ import {
   installPostgres,
   proveMysql,
   provePostgres,
+  unsupported,
 } from '@pwngh/money/db';
-import { vectors } from '@pwngh/money';
+import { families, vectors } from '@pwngh/money';
 
 import type { SqlRunner } from '@pwngh/money/db';
 
@@ -53,7 +54,9 @@ if (postgresUrl) {
     };
     try {
       await installPostgres(runner);
-      assert.deepEqual(await provePostgres(runner, vectors), []);
+      assert.deepEqual(await provePostgres(runner, vectors, families), []);
+      for (const [family, count] of Object.entries(unsupported(vectors)))
+        t.diagnostic(`unsupported family ${family} (${count} vectors)`);
     } finally {
       await pool.end();
     }
@@ -75,7 +78,9 @@ if (mysqlUrl) {
     };
     try {
       await installMysql(runner);
-      assert.deepEqual(await proveMysql(runner, vectors), []);
+      assert.deepEqual(await proveMysql(runner, vectors, families), []);
+      for (const [family, count] of Object.entries(unsupported(vectors)))
+        t.diagnostic(`unsupported family ${family} (${count} vectors)`);
     } finally {
       await connection.end();
     }

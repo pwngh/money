@@ -1,0 +1,15 @@
+# Changelog
+
+## Unreleased (0.4.0)
+
+### Added
+
+- `families` maps each vector family to a version, in the main entry and `./fold`; `npm run emit` writes `money.families.json` and `fold.families.json`.
+- A carrier declares the families it implements: an undeclared family is reported as unsupported and not run, and a declared family at another version fails.
+- `DB_FAMILIES` declares the database carrier's families, and `unsupported(vectors)` returns the other families with their vector counts.
+- `provePostgres` and `proveMysql` take an optional `families` and fail on a version mismatch before querying the engine.
+
+### Changed
+
+- The C# runner reads `money.families.json` beside the vectors and reports undeclared families instead of failing on them.
+- `money.prove()` in Postgres names each unsupported family in a notice.

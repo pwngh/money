@@ -43,7 +43,10 @@ if (MoneyFold.TryFold(row, out long sum)) { /* sum */ }
 
 ## Proving it
 
-Feed each `fold.vectors.json` row's values to `TryFold`: a `throws` row must
-return `false`, every other row must return `true` with the stated sum. The
+The carrier declares one family, `fold` at version 1. Check that
+`fold.families.json` says the same, then feed each `fold` row's values to
+`TryFold`: a `throws` row must return `false`, every other row must return
+`true` with the stated sum. Report rows of any other family as unsupported
+instead of running them. The
 vectors are byte-identical to the constants embedded in the source, so a passing
 carrier cannot have drifted from the code that made them.

@@ -2,16 +2,35 @@
 
 A carrier is any second implementation of these semantics — a vendored copy,
 C#, SQL, UdonSharp. Carriers never consume the TypeScript; they consume the
-conformance vectors, and a carrier is done when the full set passes, not before.
+conformance vectors, and a carrier is done when every family it declares passes,
+not before.
 
 ```bash
 npm run emit -- out/
-# money.vectors.json  fold.vectors.json  fold.wasm  money.sql  money.mysql.sql
+# money.vectors.json  fold.vectors.json  money.families.json  fold.families.json
+# fold.wasm  money.sql  money.mysql.sql
 ```
 
 The vectors are JSON-safe (bigints carried as strings) and byte-identical to the
 constants embedded in the source — pinned by this repo's suite, so a projection
 can never drift from the code that made it.
+
+## Families
+
+The first slot of a vector names its family: `div`, `muldiv`, `fold`, and so on.
+`money.families.json` and `fold.families.json` map each family to a version, the
+same maps the source exports as `families`. A carrier declares the families it
+implements and the version of each, then runs the vectors by three rules:
+
+- A family it does not declare is reported as unsupported, with its vector
+  count. It is not run, and it is not a failure.
+- A declared family at a different version is a failure.
+- A declared family missing from the map is a failure.
+
+So a new family never breaks a carrier that predates it; the carrier reports it
+until someone implements it. A family's version rises only when its tuple shape
+or meaning changes. New cases in the same shape keep the version, and a carrier
+that fails them has a bug.
 
 ## What the vectors force
 
@@ -30,17 +49,18 @@ Every semantic that host languages disagree on is a named vector:
 ## Existing carriers
 
 - **SQL** — Postgres and MySQL dialects ship in `@pwngh/money/db`; see
-  [The database carrier](database.md).
+  [The database carrier](database.md). Declares `div`, `muldiv` and `bps`
+  (`DB_FAMILIES`).
 - **C#** — `carriers/csharp/` in this repo: a console runner over
-  `money.vectors.json`, all twelve vector families, exit code = failure count.
-  The arithmetic is a documented `Pwngh.Money` surface in `Runtime/Money.cs`;
-  the runner only dispatches. `make prove-csharp`.
+  `money.vectors.json`, declaring all twelve families of 0.3.0, exit code =
+  failure count. The arithmetic is a documented `Pwngh.Money` surface in
+  `Runtime/Money.cs`; the runner only dispatches. `make prove-csharp`.
 - **WASM hosts** — .NET and Unity load the emitted `fold.wasm` via wasmtime;
   loaders that allow nothing (Udon) reimplement the fold against
   `fold.vectors.json`.
 - **Udon** — `carriers/udonsharp/` in this repo: the `com.pwngh.money` UPM
   package, a plain-C# `MoneyFold` pinned to the fold vectors, for the host that
-  loads no WASM.
+  loads no WASM. Declares `fold`.
 
-A new carrier follows the same recipe: read the vector families in
-[money-spec.md](../money-spec.md), implement, run the set, ship when it is empty.
+A new carrier follows the same recipe: pick the families, implement them, run
+the set, ship when no declared family fails.
