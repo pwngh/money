@@ -389,7 +389,7 @@ export function format(
     .toString()
     .padStart(exp + 1, '0');
   const whole = exp === 0 ? digits : digits.slice(0, -exp);
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, () => group);
   return exp === 0
     ? sign + grouped
     : sign + grouped + decimal + digits.slice(-exp);
@@ -607,6 +607,8 @@ export const vectors: readonly Vector[] = [
   ['format', '-123456789', 2, '-1234567.89', ['', '.']],
   ['format', '1500', 0, '1500', ['', '.']],
   ['format', '123456', 2, '1.234,56', ['.', ',']],
+  ['format', '123456', 2, '1$234.56', ['$', '.']],
+  ['format', '123456789', 2, '1$$234$$567.89', ['$$', '.']],
 
   ['add', '9223372036854775807', '0', '9223372036854775807'],
   ['add', '9223372036854775807', '1', 'throws'],
