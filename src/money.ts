@@ -772,6 +772,22 @@ export const vectors: readonly Vector[] = [
   ['meter', '9223372036854775807', '2', '2', 'trunc', '9223372036854775807'],
   [
     'meter',
+    '9223372036854775806',
+    '9223372036854775806',
+    '9223372036854775805',
+    'floor',
+    '9223372036854775807',
+  ],
+  [
+    'meter',
+    '9223372036854775806',
+    '9223372036854775806',
+    '9223372036854775805',
+    'ceil',
+    'throws',
+  ],
+  [
+    'meter',
     '-9223372036854775808',
     '9223372036854775807',
     '9223372036854775807',
@@ -788,8 +804,8 @@ export const vectors: readonly Vector[] = [
     'floor',
     'throws',
   ],
-  ['meter', '9223372036854775808', '1', '1', 'floor', 'throws'],
-  ['meter', '1', '9223372036854775808', '1', 'floor', 'throws'],
+  ['meter', '9223372036854775808', '1', '2', 'floor', 'throws'],
+  ['meter', '1', '9223372036854775808', '2', 'floor', 'throws'],
   ['meter', '1', '1', '9223372036854775808', 'floor', 'throws'],
   ['meter', '1', '1', '0', 'floor', 'throws'],
   ['meter', '1', '1', '-1', 'floor', 'throws'],
@@ -1072,7 +1088,7 @@ export const vectors: readonly Vector[] = [
     '2',
   ],
   ['metersum', '0', [], 'floor', 'throws'],
-  ['metersum', '1', [['9223372036854775808', '1']], 'floor', 'throws'],
+  ['metersum', '2', [['9223372036854775808', '1']], 'floor', 'throws'],
 ];
 
 function throws(run: () => unknown): boolean {

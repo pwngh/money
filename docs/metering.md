@@ -39,7 +39,9 @@ meterRead(total, 'halfEven'); // 99n
 
 `per` is fixed when the total starts; each line brings its own quantity and
 price. The total is a plain `{ per, sum }`, where `sum` is the exact sum of
-quantity × price, so it can be stored and read later.
+quantity × price, so it can be stored and read later. `meterAdd` and
+`meterRead` trust that object: store it unchanged, or rebuild it with
+`meterTotal` and `meterAdd`.
 
 ## Overflow
 
