@@ -53,4 +53,5 @@ a later line would bring it back. Order matters. The sum never needs more than
 ## Fractional prices
 
 `per` carries the extra decimals. $0.075 per million tokens is 7.5 cents per
-million, so write it as `75n` per `10_000_000n`.
+million, so write it as `75n` per `10_000_000n`. To store or show a single
+call's exact cost, see [Scaled amounts](scaled.md).

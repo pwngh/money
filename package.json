@@ -1,7 +1,7 @@
 {
   "name": "@pwngh/money",
   "version": "0.4.0",
-  "description": "Minor-unit integer money on checked i64: ISO 4217 exponents, parse, format, five rounding modes, exact allocation, rational conversion, metering, a canonical wire codec, an embedded property prover, and an opt-in WebAssembly fold. Two single-file amalgamations, zero dependencies, conformance vectors embedded.",
+  "description": "Minor-unit integer money on checked i64: ISO 4217 exponents, parse, format, five rounding modes, exact allocation, rational conversion, metering, scaled amounts, a canonical wire codec, an embedded property prover, and an opt-in WebAssembly fold. Two single-file amalgamations, zero dependencies, conformance vectors embedded.",
   "type": "module",
   "exports": {
     ".": {

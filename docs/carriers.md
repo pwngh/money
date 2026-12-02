@@ -45,7 +45,8 @@ Every semantic that host languages disagree on is a named vector:
   succeeds — the fold checks every step. `metersum` vectors pin the same rule
   for metered totals, with 128-bit sums.
 - **Truncation toward zero** in splits, including negative-split behavior.
-- **One canonical wire string per value** — re-encode must equal input.
+- **One canonical wire string per value** — re-encode must equal input, for
+  plain amounts (`USD:1234`) and scaled ones (`USD:987200e-9`).
 
 ## Existing carriers
 
