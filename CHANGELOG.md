@@ -11,6 +11,10 @@
 - `meter(quantity, price, per, mode)` prices `quantity` units at `price` minor units per `per` units, rounded once.
 - `meterTotal(per)`, `meterAdd` and `meterRead` keep an exact metered total and round only when read; `meterAdd` throws once the total leaves i64 range.
 - The `meter` and `metersum` vector families cover refunds, all five rounding modes, 128-bit products and overflow traps.
+- `ScaledAmount` holds an amount to `scale` decimal places, from the currency's exponent up to `MAX_SCALE` (18).
+- `toScaled` converts an amount to a scale exactly; `fromScaled` converts back only through a named rounding mode.
+- `encodeScaled` and `decodeScaled` are the canonical wire form, `USD:987200e-9`; `decodeScaled` returns `null` for non-canonical text.
+- The `toscaled`, `fromscaled`, `scaledenc` and `scaleddec` vector families cover both directions and the wire form.
 
 ### Changed
 

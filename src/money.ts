@@ -264,6 +264,54 @@ export function meterRead(total: MeterTotal, mode: Rounding): bigint {
   return divRound(total.sum, total.per, mode);
 }
 
+/** The most decimal places a scaled amount carries; 10^18 is the largest power of ten in i64. */
+export const MAX_SCALE = 18;
+
+/**
+ * An amount with more decimal places than its currency's minor unit: `units` counts
+ * 10^-scale of a whole unit, so dollars to 9 places is scale 9 and 1 unit is a
+ * billionth of a dollar. `scale` runs from the currency's exponent to MAX_SCALE and is
+ * part of the value: the same quantity at two scales is two different amounts.
+ */
+export interface ScaledAmount {
+  readonly currency: string;
+  readonly scale: number;
+  readonly units: bigint;
+}
+
+// The factor from minor units to scaled units, after checking the scale.
+function scaleFactor(currency: string, scale: number): bigint {
+  const exp = exponent(currency);
+  if (!Number.isInteger(scale) || scale < exp || scale > MAX_SCALE) {
+    throw new TypeError(`scaled: bad scale ${scale} for ${currency}`);
+  }
+  return 10n ** BigInt(scale - exp);
+}
+
+/** Builds a range-checked ScaledAmount. A scale outside [exponent, MAX_SCALE] throws. */
+export function scaled(
+  currency: string,
+  scale: number,
+  units: bigint,
+): ScaledAmount {
+  scaleFactor(currency, scale);
+  return { currency, scale, units: checkI64(units) };
+}
+
+/** Converts an amount to `scale` places exactly. Throws on i64 overflow. */
+export function toScaled(a: Amount, scale: number): ScaledAmount {
+  return scaled(a.currency, scale, a.minor * scaleFactor(a.currency, scale));
+}
+
+/**
+ * Converts a scaled amount back to minor units, rounded by `mode`: the only way back,
+ * so dropping the extra places is always a named rounding.
+ */
+export function fromScaled(s: ScaledAmount, mode: Rounding): Amount {
+  const factor = scaleFactor(s.currency, s.scale);
+  return amount(s.currency, divRound(checkI64(s.units), factor, mode));
+}
+
 const WIRE = /^([A-Z]{3,12}):(0|-?[1-9][0-9]*)$/;
 
 /**
@@ -290,6 +338,37 @@ export function decode(text: string): Amount | null {
   const minor = BigInt(digits);
   if (minor < I64_MIN || minor > I64_MAX) return null;
   return { currency, minor };
+}
+
+const SCALED_WIRE = /^([A-Z]{3,12}):(0|-?[1-9][0-9]*)e-(0|[1-9][0-9]?)$/;
+
+/**
+ * Canonical wire form of a scaled amount, `CUR:unitse-scale` (`USD:987200e-9` is
+ * $0.0009872), one encoding per value like `encode`. A malformed currency, a bad
+ * scale, or out-of-range units throw.
+ */
+export function encodeScaled(s: ScaledAmount): string {
+  if (!/^[A-Z]{3,12}$/.test(s.currency)) {
+    throw new TypeError(`encodeScaled: bad currency ${s.currency}`);
+  }
+  scaleFactor(s.currency, s.scale);
+  return `${s.currency}:${checkI64(s.units)}e-${s.scale}`;
+}
+
+/**
+ * The untrusted boundary for scaled wire text, null for every "no": canonical integers
+ * only (no leading zeros, no -0), a scale from the currency's exponent to MAX_SCALE,
+ * i64 units. decodeScaled and encodeScaled are inverses on the valid domain.
+ */
+export function decodeScaled(text: string): ScaledAmount | null {
+  const match = SCALED_WIRE.exec(text);
+  if (match === null) return null;
+  const [, currency, digits, places] = match;
+  const scale = Number(places);
+  if (scale < exponent(currency) || scale > MAX_SCALE) return null;
+  const units = BigInt(digits);
+  if (units < I64_MIN || units > I64_MAX) return null;
+  return { currency, scale, units };
 }
 
 /**
@@ -411,6 +490,10 @@ export type Vector =
   | readonly ['alloc', string, readonly string[], readonly string[] | 'throws']
   | readonly ['bps', string, readonly number[], readonly string[], string]
   | readonly ['meter', string, string, string, Rounding, string | 'throws']
+  | readonly ['toscaled', string, string, number, string | 'throws']
+  | readonly ['fromscaled', string, number, string, Rounding, string | 'throws']
+  | readonly ['scaledenc', string, number, string, string | 'throws']
+  | readonly ['scaleddec', string, string | null]
   | readonly [
       'metersum',
       string,
@@ -442,6 +525,10 @@ export const families: Readonly<Record<Vector[0], number>> = {
   bps: 1,
   meter: 1,
   metersum: 1,
+  toscaled: 1,
+  fromscaled: 1,
+  scaledenc: 1,
+  scaleddec: 1,
 };
 
 export const vectors: readonly Vector[] = [
@@ -617,6 +704,7 @@ export const vectors: readonly Vector[] = [
   ['dec', 'USD:', null],
   ['dec', 'USD:1.5', null],
   ['dec', 'USD:9223372036854775808', null],
+  ['dec', 'USD:987200e-9', null],
 
   ['alloc', '100', ['1', '1', '1'], ['34', '33', '33']],
   ['alloc', '101', ['3', '1'], ['76', '25']],
@@ -1089,6 +1177,101 @@ export const vectors: readonly Vector[] = [
   ],
   ['metersum', '0', [], 'floor', 'throws'],
   ['metersum', '2', [['9223372036854775808', '1']], 'floor', 'throws'],
+  ['toscaled', 'USD', '1234', 9, '12340000000'],
+  ['toscaled', 'USD', '-5', 9, '-50000000'],
+  ['toscaled', 'USD', '1234', 2, '1234'],
+  ['toscaled', 'USD', '0', 18, '0'],
+  ['toscaled', 'JPY', '5', 3, '5000'],
+  ['toscaled', 'BHD', '1', 9, '1000000'],
+  ['toscaled', 'CLF', '1', 4, '1'],
+  ['toscaled', 'USD', '922337203685', 9, '9223372036850000000'],
+  ['toscaled', 'USD', '-922337203685', 9, '-9223372036850000000'],
+  ['toscaled', 'USD', '922337203686', 9, 'throws'],
+  ['toscaled', 'JPY', '9', 18, '9000000000000000000'],
+  ['toscaled', 'JPY', '10', 18, 'throws'],
+  ['toscaled', 'USD', '1', 1, 'throws'],
+  ['toscaled', 'USD', '1', 19, 'throws'],
+  ['fromscaled', 'USD', 9, '987200', 'floor', '0'],
+  ['fromscaled', 'USD', 9, '987200', 'ceil', '1'],
+  ['fromscaled', 'USD', 9, '987200', 'trunc', '0'],
+  ['fromscaled', 'USD', 9, '987200', 'halfEven', '0'],
+  ['fromscaled', 'USD', 9, '987200', 'halfUp', '0'],
+  ['fromscaled', 'USD', 9, '-987200', 'floor', '-1'],
+  ['fromscaled', 'USD', 9, '-987200', 'ceil', '0'],
+  ['fromscaled', 'USD', 9, '-987200', 'trunc', '0'],
+  ['fromscaled', 'USD', 9, '-987200', 'halfEven', '0'],
+  ['fromscaled', 'USD', 9, '-987200', 'halfUp', '0'],
+  ['fromscaled', 'USD', 18, '9223372036854775807', 'floor', '922'],
+  ['fromscaled', 'USD', 18, '9223372036854775807', 'ceil', '923'],
+  ['fromscaled', 'USD', 18, '9223372036854775807', 'trunc', '922'],
+  ['fromscaled', 'USD', 18, '9223372036854775807', 'halfEven', '922'],
+  ['fromscaled', 'USD', 18, '9223372036854775807', 'halfUp', '922'],
+  ['fromscaled', 'USD', 18, '-9223372036854775808', 'floor', '-923'],
+  ['fromscaled', 'USD', 18, '-9223372036854775808', 'ceil', '-922'],
+  ['fromscaled', 'USD', 18, '-9223372036854775808', 'trunc', '-922'],
+  ['fromscaled', 'USD', 18, '-9223372036854775808', 'halfEven', '-922'],
+  ['fromscaled', 'USD', 18, '-9223372036854775808', 'halfUp', '-922'],
+  ['fromscaled', 'USD', 9, '5000000', 'halfEven', '0'],
+  ['fromscaled', 'USD', 9, '5000000', 'halfUp', '1'],
+  ['fromscaled', 'USD', 9, '15000000', 'halfEven', '2'],
+  ['fromscaled', 'USD', 9, '25000000', 'halfEven', '2'],
+  ['fromscaled', 'USD', 9, '-5000000', 'halfEven', '0'],
+  ['fromscaled', 'USD', 9, '-5000000', 'halfUp', '-1'],
+  ['fromscaled', 'USD', 9, '12340000000', 'floor', '1234'],
+  [
+    'fromscaled',
+    'USD',
+    2,
+    '-9223372036854775808',
+    'halfEven',
+    '-9223372036854775808',
+  ],
+  ['fromscaled', 'USD', 9, '9223372036854775808', 'floor', 'throws'],
+  ['fromscaled', 'JPY', 3, '1500', 'halfEven', '2'],
+  ['fromscaled', 'JPY', 3, '2500', 'halfEven', '2'],
+  ['fromscaled', 'JPY', 3, '2500', 'halfUp', '3'],
+  ['fromscaled', 'BHD', 9, '1500000', 'halfEven', '2'],
+  ['fromscaled', 'USD', 1, '5', 'floor', 'throws'],
+  ['fromscaled', 'USD', 19, '5', 'floor', 'throws'],
+  ['scaledenc', 'USD', 9, '987200', 'USD:987200e-9'],
+  ['scaledenc', 'USD', 9, '-987200', 'USD:-987200e-9'],
+  ['scaledenc', 'USD', 9, '0', 'USD:0e-9'],
+  ['scaledenc', 'USD', 2, '1234', 'USD:1234e-2'],
+  ['scaledenc', 'JPY', 0, '5', 'JPY:5e-0'],
+  ['scaledenc', 'CREDIT', 6, '1', 'CREDIT:1e-6'],
+  [
+    'scaledenc',
+    'USD',
+    18,
+    '9223372036854775807',
+    'USD:9223372036854775807e-18',
+  ],
+  ['scaledenc', 'usd', 9, '1', 'throws'],
+  ['scaledenc', 'USD', 1, '5', 'throws'],
+  ['scaledenc', 'USD', 19, '5', 'throws'],
+  ['scaledenc', 'USD', 9, '9223372036854775808', 'throws'],
+  ['scaleddec', 'USD:987200e-9', 'USD:987200e-9'],
+  ['scaleddec', 'USD:-987200e-9', 'USD:-987200e-9'],
+  ['scaleddec', 'USD:0e-9', 'USD:0e-9'],
+  ['scaleddec', 'USD:1e-2', 'USD:1e-2'],
+  ['scaleddec', 'JPY:5e-0', 'JPY:5e-0'],
+  ['scaleddec', 'USD:9223372036854775807e-18', 'USD:9223372036854775807e-18'],
+  ['scaleddec', 'USD:-9223372036854775808e-18', 'USD:-9223372036854775808e-18'],
+  ['scaleddec', 'USD:-0e-9', null],
+  ['scaleddec', 'USD:0987200e-9', null],
+  ['scaleddec', 'USD:987200e-09', null],
+  ['scaleddec', 'USD:987200e-1', null],
+  ['scaleddec', 'USD:1e-19', null],
+  ['scaleddec', 'USD:1e-100', null],
+  ['scaleddec', 'USD:9223372036854775808e-9', null],
+  ['scaleddec', 'USD:987200', null],
+  ['scaleddec', 'USD:987200e9', null],
+  ['scaleddec', 'USD:987200E-9', null],
+  ['scaleddec', 'usd:1e-9', null],
+  ['scaleddec', 'USD:1.5e-9', null],
+  ['scaleddec', 'USD:1e-', null],
+  ['scaleddec', 'USD:e-9', null],
+  ['scaleddec', 'USD:1e-+9', null],
 ];
 
 function throws(run: () => unknown): boolean {
@@ -1175,6 +1358,37 @@ export function selfTest(): string[] {
           fail(v, got);
         else if (sum !== BigInt(v[1])) fail(v, `sum ${sum}`);
       }
+    } else if (v[0] === 'toscaled' || v[0] === 'fromscaled') {
+      const run =
+        v[0] === 'toscaled'
+          ? () => toScaled({ currency: v[1], minor: BigInt(v[2]) }, v[3]).units
+          : () =>
+              fromScaled(
+                { currency: v[1], scale: v[2], units: BigInt(v[3]) },
+                v[4],
+              ).minor;
+      const want = v[0] === 'toscaled' ? v[4] : v[5];
+      if (want === 'throws') {
+        if (!throws(run)) fail(v, 'no throw');
+      } else if (throws(run)) {
+        fail(v, 'throw');
+      } else if (run() !== BigInt(want)) {
+        fail(v, run());
+      }
+    } else if (v[0] === 'scaledenc') {
+      const run = (): string =>
+        encodeScaled({ currency: v[1], scale: v[2], units: BigInt(v[3]) });
+      if (v[4] === 'throws') {
+        if (!throws(run)) fail(v, 'no throw');
+      } else if (throws(run)) {
+        fail(v, 'throw');
+      } else if (run() !== v[4]) {
+        fail(v, run());
+      }
+    } else if (v[0] === 'scaleddec') {
+      const got = decodeScaled(v[1]);
+      const canonical = got === null ? null : encodeScaled(got);
+      if (canonical !== v[2]) fail(v, canonical);
     } else if (v[0] === 'meter' || v[0] === 'metersum') {
       const run =
         v[0] === 'meter'
@@ -1256,6 +1470,22 @@ export function prove(): string[] {
     const back = decode(encode({ currency: 'USD', minor }));
     if (back === null || back.minor !== minor || back.currency !== 'USD') {
       failures.push(`wire ${minor}`);
+    }
+    const scale = 2 + (i % 17);
+    const units = minor >> 4n;
+    const text = encodeScaled(scaled('USD', scale, units));
+    const decoded = decodeScaled(text);
+    if (decoded === null || encodeScaled(decoded) !== text) {
+      failures.push(`scaled wire ${text}`);
+    }
+    const narrow = minor >> BigInt(4 * (scale - 2));
+    for (const mode of modes) {
+      if (
+        fromScaled(toScaled(amount('USD', narrow), scale), mode).minor !==
+        narrow
+      ) {
+        failures.push(`scaled round trip ${narrow} at ${scale} ${mode}`);
+      }
     }
     const small = next() >> 20n;
     const weights = [

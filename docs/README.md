@@ -12,3 +12,5 @@ For consumers of the package. Each page is one concept.
 5. [Carriers](carriers.md) — port the semantics to another language against the
    conformance vectors.
 6. [Metering](metering.md) — usage priced per million units, rounded once.
+7. [Scaled amounts](scaled.md) — amounts finer than a minor unit, with their
+   own wire form.
