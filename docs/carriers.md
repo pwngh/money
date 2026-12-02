@@ -40,7 +40,8 @@ Every semantic that host languages disagree on is a named vector:
   (`±7/±2` under `floor`/`ceil`/`trunc`/`halfEven`/`halfUp`).
 - **128-bit intermediates**: `muldiv` vectors sit near `I64_MAX · 10⁴`, so a
   carrier on native 64-bit integers must widen or fail the suite (C# uses
-  `Int128`; SQL uses `numeric`/`DECIMAL`).
+  `Int128`; SQL uses `numeric`/`DECIMAL`; C builds it from two 64-bit halves).
+  `meter` and `metersum` vectors multiply two full i64 values.
 - **Order-sensitive folding**: `[MAX, 1, −2]` must trap while `[−2, 1, MAX]`
   succeeds — the fold checks every step. `metersum` vectors pin the same rule
   for metered totals, with 128-bit sums.
@@ -57,12 +58,30 @@ Every semantic that host languages disagree on is a named vector:
   `money.vectors.json`, declaring all twelve families of 0.3.0, exit code =
   failure count. The arithmetic is a documented `Pwngh.Money` surface in
   `Runtime/Money.cs`; the runner only dispatches. `make prove-csharp`.
+- **C** — `carriers/c/` in this repo: `money.c` and `money.h`, C99 with no
+  dependencies and no `__int128`. `prove.c` runs `money.vectors.json` and
+  `fold.vectors.json` and declares every family. `make prove-c` builds it under
+  GCC and Clang with `-std=c99 -pedantic -Wall -Wextra -Werror` and runs it
+  under AddressSanitizer and UBSan; `PROVE_C_CC` picks the compilers, and CI
+  runs it on every push. An operand that does not fit `int64_t` counts as a
+  throw, since the C surface cannot take it.
 - **WASM hosts** — .NET and Unity load the emitted `fold.wasm` via wasmtime;
   loaders that allow nothing (Udon) reimplement the fold against
   `fold.vectors.json`.
 - **Udon** — `carriers/udonsharp/` in this repo: the `com.pwngh.money` UPM
   package, a plain-C# `MoneyFold` pinned to the fold vectors, for the host that
   loads no WASM. Declares `fold`.
+
+The C surface returns a status and writes its result through a pointer:
+
+```c
+#include "money.h"
+
+int64_t cost;
+if (money_meter(1234, 80, 1000000, MONEY_HALF_EVEN, &cost) != MONEY_OK) {
+  /* MONEY_OVERFLOW past i64, MONEY_INVALID for a non-positive per */
+}
+```
 
 A new carrier follows the same recipe: pick the families, implement them, run
 the set, ship when no declared family fails.

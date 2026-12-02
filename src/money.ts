@@ -1176,6 +1176,17 @@ export const vectors: readonly Vector[] = [
     '2',
   ],
   ['metersum', '0', [], 'floor', 'throws'],
+  [
+    'metersum',
+    '1',
+    [
+      ['-9223372036854775808', '1'],
+      ['-1', '1'],
+      ['2', '1'],
+    ],
+    'floor',
+    'throws',
+  ],
   ['metersum', '2', [['9223372036854775808', '1']], 'floor', 'throws'],
   ['toscaled', 'USD', '1234', 9, '12340000000'],
   ['toscaled', 'USD', '-5', 9, '-50000000'],
