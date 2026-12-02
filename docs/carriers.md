@@ -42,7 +42,8 @@ Every semantic that host languages disagree on is a named vector:
   carrier on native 64-bit integers must widen or fail the suite (C# uses
   `Int128`; SQL uses `numeric`/`DECIMAL`).
 - **Order-sensitive folding**: `[MAX, 1, −2]` must trap while `[−2, 1, MAX]`
-  succeeds — the fold checks every step.
+  succeeds — the fold checks every step. `metersum` vectors pin the same rule
+  for metered totals, with 128-bit sums.
 - **Truncation toward zero** in splits, including negative-split behavior.
 - **One canonical wire string per value** — re-encode must equal input.
 

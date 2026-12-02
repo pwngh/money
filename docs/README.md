@@ -11,3 +11,4 @@ For consumers of the package. Each page is one concept.
    computes the same arithmetic.
 5. [Carriers](carriers.md) — port the semantics to another language against the
    conformance vectors.
+6. [Metering](metering.md) — usage priced per million units, rounded once.
